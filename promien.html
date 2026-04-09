@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>Promień — Celowane kampanie dla NGO</title>
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Promień","short_name":"Promień","start_url":".","display":"standalone","background_color":"%230f172a","theme_color":"%230f172a","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2248%22 fill=%22%230f172a%22/%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2230%22 fill=%22none%22 stroke=%22%2338bdf8%22 stroke-width=%224%22/%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%226%22 fill=%22%2338bdf8%22/%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}'>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  html, body, #root { height: 100%; margin: 0; overscroll-behavior: none; }
+  body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+  .leaflet-container { background: #e2e8f0; font-family: inherit; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  @keyframes pulse-ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+  .pulse-ring::before { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: #38bdf8; animation: pulse-ring 1.6s cubic-bezier(0.215,.61,.355,1) infinite; }
+  .category-pill { display: inline-flex; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+  .cat-darczyńcy { background: #fef3c7; color: #92400e; }
+  .cat-wolontariusze { background: #dcfce7; color: #166534; }
+  .cat-beneficjenci { background: #dbeafe; color: #1e40af; }
+  .cat-partnerzy { background: #f3e8ff; color: #6b21a8; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-type="module">
+const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+// =============== MOCK DATA ===============
+// Wrocław center: 51.1079, 17.0385
+const MOCK_CONTACTS = [
+  { id: 1, name: "Anna Kowalska", email: "anna.kowalska@example.pl", phone: "+48 601 234 567", address: "ul. Świdnicka 12, Wrocław", lat: 51.1069, lng: 17.0306, category: "darczyńcy", subcategory: ["regularni","mikro","osoba prywatna"], tags: ["kultura","comiesięczna wpłata"], lastActivity: "2026-03-15", consent: true, donationTotal: 1200, notes: "" },
+  { id: 2, name: "dr Piotr Nowak", email: "p.nowak@medvol.pl", phone: "+48 602 111 222", address: "ul. Borowska 213, Wrocław", lat: 51.0846, lng: 17.0358, category: "wolontariusze", subcategory: ["aktywni","długoterminowi","specjalistyczni"], tags: ["medyczne","lekarz","dzieci"], lastActivity: "2026-04-02", consent: true, donationTotal: 0, notes: "Pediatra, dyspozycyjny weekendy" },
+  { id: 3, name: "TechFlow Sp. z o.o.", email: "csr@techflow.pl", phone: "+48 71 345 67 89", address: "ul. Legnicka 55, Wrocław", lat: 51.1183, lng: 17.0031, category: "darczyńcy", subcategory: ["regularni","duzi","firma"], tags: ["IT","CSR","partner strategiczny"], lastActivity: "2026-03-28", consent: true, donationTotal: 45000, notes: "" },
+  { id: 4, name: "Katarzyna Wiśniewska", email: "k.wisniewska@example.pl", phone: "+48 603 555 888", address: "ul. Tarnogajska 8, Wrocław", lat: 51.0821, lng: 17.0544, category: "wolontariusze", subcategory: ["aktywni","jednorazowi"], tags: ["eventy","dzieci","logistyka"], lastActivity: "2026-02-10", consent: true, donationTotal: 0, notes: "" },
+  { id: 5, name: "Rodzina Malinowskich", email: "ben05@promien.local", phone: "", address: "ul. Krzycka 120, Wrocław", lat: 51.0753, lng: 17.0159, category: "beneficjenci", subcategory: ["pośredni"], tags: ["rodzina","dzieci","wsparcie finansowe"], lastActivity: "2026-03-20", consent: false, donationTotal: 0, notes: "3 dzieci, wsparcie stałe" },
+  { id: 6, name: "Marek Zieliński", email: "m.zielinski@example.pl", phone: "+48 604 777 333", address: "ul. Powstańców Śląskich 95, Wrocław", lat: 51.0985, lng: 17.0178, category: "darczyńcy", subcategory: ["jednorazowi","mikro","osoba prywatna"], tags: ["święta","jednorazowo"], lastActivity: "2025-12-22", consent: true, donationTotal: 200, notes: "" },
+  { id: 7, name: "Fundacja Razem", email: "kontakt@razem.org.pl", phone: "+48 71 111 22 33", address: "ul. Traugutta 40, Wrocław", lat: 51.1032, lng: 17.0470, category: "partnerzy", subcategory: ["NGO"], tags: ["seniorzy","wspólne projekty"], lastActivity: "2026-03-30", consent: true, donationTotal: 0, notes: "" },
+  { id: 8, name: "mec. Julia Dąbrowska", email: "j.dabrowska@kancelaria.pl", phone: "+48 605 999 111", address: "ul. Oławska 8, Wrocław", lat: 51.1095, lng: 17.0362, category: "wolontariusze", subcategory: ["aktywni","długoterminowi","specjalistyczni"], tags: ["prawnik","pro bono","doradztwo"], lastActivity: "2026-04-05", consent: true, donationTotal: 0, notes: "" },
+  { id: 9, name: "Gazeta Wrocławska", email: "redakcja@gw-demo.pl", phone: "+48 71 444 55 66", address: "ul. Piłsudskiego 74, Wrocław", lat: 51.0993, lng: 17.0336, category: "partnerzy", subcategory: ["media"], tags: ["media lokalne","promocja"], lastActivity: "2026-03-12", consent: true, donationTotal: 0, notes: "" },
+  { id: 10, name: "Jan Lewandowski", email: "j.lewandowski@example.pl", phone: "+48 606 222 444", address: "ul. Grabiszyńska 240, Wrocław", lat: 51.0912, lng: 16.9936, category: "darczyńcy", subcategory: ["regularni","mikro","osoba prywatna"], tags: ["senior","comiesięczna wpłata"], lastActivity: "2026-04-01", consent: true, donationTotal: 480, notes: "" },
+  { id: 11, name: "Pan Henryk (82 l.)", email: "ben11@promien.local", phone: "+48 607 333 555", address: "ul. Psie Pole 15, Wrocław", lat: 51.1789, lng: 17.0962, category: "beneficjenci", subcategory: ["bezpośredni"], tags: ["seniorzy","samotność","opieka"], lastActivity: "2026-04-03", consent: false, donationTotal: 0, notes: "Potrzebuje zakupów 2x/tydz." },
+  { id: 12, name: "BudMax S.A.", email: "fundacja@budmax.pl", phone: "+48 71 777 88 99", address: "ul. Fabryczna 14, Wrocław", lat: 51.1217, lng: 16.9817, category: "darczyńcy", subcategory: ["okazjonalni","duzi","firma"], tags: ["budowa","kryzysy","materiały"], lastActivity: "2025-11-18", consent: true, donationTotal: 12000, notes: "" },
+  { id: 13, name: "Ewa Kamińska", email: "e.kaminska@example.pl", phone: "+48 608 111 333", address: "ul. Ruska 51, Wrocław", lat: 51.1116, lng: 17.0268, category: "wolontariusze", subcategory: ["nieaktywni","długoterminowi"], tags: ["edukacja","tłumaczenia"], lastActivity: "2025-09-08", consent: true, donationTotal: 0, notes: "Do reaktywacji" },
+  { id: 14, name: "Radio RAM", email: "kontakt@ram-demo.pl", phone: "+48 71 222 33 44", address: "ul. Karkonoska 10, Wrocław", lat: 51.0721, lng: 17.0187, category: "partnerzy", subcategory: ["media"], tags: ["radio","audycje"], lastActivity: "2026-02-28", consent: true, donationTotal: 0, notes: "" },
+  { id: 15, name: "Tomasz Wójcik", email: "t.wojcik@example.pl", phone: "+48 609 555 777", address: "ul. Kościuszki 142, Wrocław", lat: 51.1030, lng: 17.0307, category: "darczyńcy", subcategory: ["regularni","duzi","osoba prywatna"], tags: ["wysokie wpłaty","kwartalnie"], lastActivity: "2026-03-01", consent: true, donationTotal: 24000, notes: "" },
+  { id: 16, name: "Urząd Miejski Wrocławia", email: "ngo@um.wroc-demo.pl", phone: "+48 71 777 70 00", address: "ul. Gabrieli Zapolskiej 4, Wrocław", lat: 51.1088, lng: 17.0294, category: "partnerzy", subcategory: ["instytucje publiczne"], tags: ["granty","współpraca"], lastActivity: "2026-03-25", consent: true, donationTotal: 0, notes: "" },
+  { id: 17, name: "Magda Krawczyk", email: "m.krawczyk@example.pl", phone: "+48 610 888 222", address: "ul. Hallera 52, Wrocław", lat: 51.0893, lng: 17.0144, category: "wolontariusze", subcategory: ["aktywni","długoterminowi"], tags: ["dzieci","animacja","eventy"], lastActivity: "2026-04-06", consent: true, donationTotal: 0, notes: "" },
+  { id: 18, name: "Rodzina Nowickich", email: "ben18@promien.local", phone: "", address: "ul. Legnicka 190, Wrocław", lat: 51.1202, lng: 16.9742, category: "beneficjenci", subcategory: ["pośredni"], tags: ["rodzina","dzieci","zdrowie"], lastActivity: "2026-03-18", consent: false, donationTotal: 0, notes: "Dziecko wymaga rehabilitacji" },
+  { id: 19, name: "Paweł Mazur (influencer)", email: "p.mazur@yt-demo.pl", phone: "+48 611 444 666", address: "ul. Świdnicka 40, Wrocław", lat: 51.1048, lng: 17.0294, category: "partnerzy", subcategory: ["influencerzy"], tags: ["YouTube","młodzież","zasięg"], lastActivity: "2026-03-22", consent: true, donationTotal: 0, notes: "120k subów" },
+  { id: 20, name: "Fundacja Dotlaw", email: "pro-bono@dotlaw-demo.pl", phone: "+48 71 555 44 33", address: "ul. Szewska 8, Wrocław", lat: 51.1103, lng: 17.0338, category: "partnerzy", subcategory: ["NGO"], tags: ["prawnicy","pro bono"], lastActivity: "2026-03-29", consent: true, donationTotal: 0, notes: "" },
+  { id: 21, name: "Beata Szymańska", email: "b.szymanska@example.pl", phone: "+48 612 999 000", address: "ul. Bacciarellego 31, Wrocław", lat: 51.1159, lng: 17.0721, category: "darczyńcy", subcategory: ["okazjonalni","mikro","osoba prywatna"], tags: ["święta","Wielkanoc"], lastActivity: "2026-03-31", consent: true, donationTotal: 150, notes: "" },
+  { id: 22, name: "Samotna matka (3 dzieci)", email: "ben22@promien.local", phone: "+48 613 111 000", address: "ul. Brochowska 10, Wrocław", lat: 51.0541, lng: 17.0840, category: "beneficjenci", subcategory: ["bezpośredni"], tags: ["rodzina","dzieci","kryzys"], lastActivity: "2026-04-04", consent: false, donationTotal: 0, notes: "Pilne wsparcie" },
+  { id: 23, name: "Krzysztof Pawlak", email: "k.pawlak@example.pl", phone: "+48 614 222 111", address: "ul. Krakowska 100, Wrocław", lat: 51.1020, lng: 17.0660, category: "wolontariusze", subcategory: ["nieaktywni","jednorazowi"], tags: ["transport","logistyka"], lastActivity: "2025-06-15", consent: true, donationTotal: 0, notes: "Ma busa" },
+  { id: 24, name: "Apteka pod Lipą", email: "apteka@pod-lipa-demo.pl", phone: "+48 71 888 99 00", address: "ul. Trzebnicka 42, Wrocław", lat: 51.1281, lng: 17.0372, category: "darczyńcy", subcategory: ["okazjonalni","mikro","firma"], tags: ["leki","medyczne"], lastActivity: "2026-01-20", consent: true, donationTotal: 800, notes: "" },
+  { id: 25, name: "Anna Jabłońska", email: "a.jablonska@example.pl", phone: "+48 615 333 444", address: "ul. Sępolno 22, Wrocław", lat: 51.1097, lng: 17.0832, category: "darczyńcy", subcategory: ["regularni","mikro","osoba prywatna"], tags: ["comiesięczna wpłata","zwierzęta"], lastActivity: "2026-04-01", consent: true, donationTotal: 960, notes: "" },
+  { id: 26, name: "Zespół Szkół nr 14", email: "sekretariat@zs14-demo.pl", phone: "+48 71 666 77 88", address: "ul. Brücknera 10, Wrocław", lat: 51.1190, lng: 17.0620, category: "partnerzy", subcategory: ["instytucje publiczne"], tags: ["edukacja","młodzież"], lastActivity: "2026-03-15", consent: true, donationTotal: 0, notes: "" },
+  { id: 27, name: "Michał Adamski", email: "m.adamski@it-demo.pl", phone: "+48 616 555 666", address: "ul. Powstańców Śląskich 5, Wrocław", lat: 51.1023, lng: 17.0267, category: "wolontariusze", subcategory: ["aktywni","długoterminowi","specjalistyczni"], tags: ["IT","programista","strona WWW"], lastActivity: "2026-04-07", consent: true, donationTotal: 0, notes: "" },
+  { id: 28, name: "Dom Seniora 'Ciepło'", email: "ben28@promien.local", phone: "+48 71 222 11 00", address: "ul. Karmelkowa 30, Wrocław", lat: 51.0645, lng: 16.9950, category: "beneficjenci", subcategory: ["bezpośredni"], tags: ["seniorzy","grupa","wydarzenia"], lastActivity: "2026-03-28", consent: false, donationTotal: 0, notes: "45 mieszkańców" },
+  { id: 29, name: "Agnieszka Król", email: "a.krol@example.pl", phone: "+48 617 777 888", address: "ul. Mickiewicza 15, Wrocław", lat: 51.1107, lng: 17.0713, category: "darczyńcy", subcategory: ["jednorazowi","duzi","osoba prywatna"], tags: ["duża wpłata","rocznica"], lastActivity: "2026-02-14", consent: true, donationTotal: 5000, notes: "" },
+  { id: 30, name: "CleanEnergy Polska", email: "csr@cleanenergy-demo.pl", phone: "+48 71 999 88 77", address: "ul. Strzegomska 142, Wrocław", lat: 51.1105, lng: 16.9590, category: "darczyńcy", subcategory: ["regularni","duzi","firma"], tags: ["energia","CSR","ekologia"], lastActivity: "2026-03-20", consent: true, donationTotal: 36000, notes: "" },
+  { id: 31, name: "Robert Kozłowski", email: "r.kozlowski@example.pl", phone: "+48 618 111 222", address: "ul. Komuny Paryskiej 60, Wrocław", lat: 51.1028, lng: 17.0421, category: "wolontariusze", subcategory: ["aktywni","jednorazowi"], tags: ["eventy","fotografia"], lastActivity: "2026-03-10", consent: true, donationTotal: 0, notes: "" },
+  { id: 32, name: "Natalia Górska", email: "n.gorska@ig-demo.pl", phone: "+48 619 333 222", address: "ul. Ruska 37, Wrocław", lat: 51.1112, lng: 17.0282, category: "partnerzy", subcategory: ["influencerzy"], tags: ["Instagram","moda","młodzież"], lastActivity: "2026-03-27", consent: true, donationTotal: 0, notes: "85k obs." },
+  { id: 33, name: "Dziecko z chorobą rzadką", email: "ben33@promien.local", phone: "", address: "ul. Bujwida 44, Wrocław", lat: 51.1135, lng: 17.0570, category: "beneficjenci", subcategory: ["bezpośredni"], tags: ["dzieci","medyczne","leczenie"], lastActivity: "2026-04-02", consent: false, donationTotal: 0, notes: "Zbiórka na leczenie" },
+  { id: 34, name: "Grzegorz Baran", email: "g.baran@example.pl", phone: "+48 620 444 555", address: "ul. Kazimierza Wielkiego 29, Wrocław", lat: 51.1088, lng: 17.0338, category: "darczyńcy", subcategory: ["okazjonalni","mikro","osoba prywatna"], tags: ["kryzysy","powódź"], lastActivity: "2024-09-20", consent: true, donationTotal: 300, notes: "" },
+  { id: 35, name: "Wrocławski Uniwersytet Med.", email: "wspolpraca@umed-demo.pl", phone: "+48 71 784 00 00", address: "Wybrzeże Pasteura 1, Wrocław", lat: 51.1172, lng: 17.0556, category: "partnerzy", subcategory: ["instytucje publiczne"], tags: ["medyczne","nauka","studenci"], lastActivity: "2026-03-11", consent: true, donationTotal: 0, notes: "" },
+];
+
+const CATEGORY_COLORS = {
+  "darczyńcy": "#f59e0b",
+  "wolontariusze": "#22c55e",
+  "beneficjenci": "#3b82f6",
+  "partnerzy": "#a855f7",
+};
+
+const ALL_SUBCATEGORIES = {
+  "darczyńcy": ["jednorazowi","regularni","okazjonalni","duzi","mikro","osoba prywatna","firma"],
+  "wolontariusze": ["aktywni","nieaktywni","jednorazowi","długoterminowi","specjalistyczni"],
+  "beneficjenci": ["bezpośredni","pośredni"],
+  "partnerzy": ["NGO","instytucje publiczne","media","influencerzy"],
+};
+
+// =============== HELPERS ===============
+const haversine = (a, b) => {
+  const R = 6371;
+  const dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLng = (b.lng - a.lng) * Math.PI / 180;
+  const lat1 = a.lat * Math.PI / 180;
+  const lat2 = b.lat * Math.PI / 180;
+  const h = Math.sin(dLat/2)**2 + Math.sin(dLng/2)**2 * Math.cos(lat1) * Math.cos(lat2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+const toCSV = (contacts) => {
+  const headers = ["id","imię i nazwisko","email","telefon","adres","kategoria","podkategorie","tagi","ostatnia aktywność","zgoda","suma wpłat"];
+  const rows = contacts.map(c => [c.id, c.name, c.email, c.phone, c.address, c.category, c.subcategory.join("; "), c.tags.join("; "), c.lastActivity, c.consent ? "tak" : "nie", c.donationTotal]);
+  return [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+};
+
+const downloadCSV = (contacts, name="segment") => {
+  const blob = new Blob(["\ufeff" + toCSV(contacts)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `${name}.csv`; a.click();
+  URL.revokeObjectURL(url);
+};
+
+const TAG_POOL = [...new Set(MOCK_CONTACTS.flatMap(c => c.tags))].sort();
+
+// =============== LOGIN ===============
+const Login = ({ onLogin }) => (
+  <div className="h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-sky-900 text-white p-6">
+    <div className="mb-8 relative w-24 h-24 flex items-center justify-center">
+      <div className="absolute inset-0 rounded-full border-2 border-sky-400"></div>
+      <div className="absolute inset-4 rounded-full border-2 border-sky-400/60"></div>
+      <div className="w-4 h-4 rounded-full bg-sky-400 relative">
+        <div className="pulse-ring absolute inset-0 rounded-full"></div>
+      </div>
+    </div>
+    <h1 className="text-4xl font-bold mb-2">Promień</h1>
+    <p className="text-slate-300 text-center mb-10 max-w-xs">Celowane kampanie marketingowe dla organizacji pozarządowych</p>
+    <button onClick={() => onLogin({ name: "Fundacja Demo", id: "org_demo" })} className="w-full max-w-xs bg-sky-500 hover:bg-sky-400 text-white font-semibold py-4 rounded-2xl shadow-lg shadow-sky-500/30 transition">
+      Wejdź jako Fundacja Demo
+    </button>
+    <button className="mt-3 w-full max-w-xs border border-white/20 text-white/80 font-medium py-4 rounded-2xl">
+      Załóż konto organizacji
+    </button>
+    <p className="mt-8 text-xs text-slate-400 text-center max-w-xs">Konto organizacji zarządza uprawnieniami. Konta pracowników wysyłają kampanie.</p>
+  </div>
+);
+
+// =============== IMPORT VIEW ===============
+const ImportView = ({ onImport, imported }) => {
+  const [stage, setStage] = useState(imported ? "done" : "idle"); // idle, loading, ai, done
+  const [source, setSource] = useState(null);
+
+  const sources = [
+    { id: "sheets", name: "Google Sheets", icon: "📊", desc: "Aktywny arkusz z kontaktami" },
+    { id: "excel", name: "Excel / OneDrive", icon: "📗", desc: "Plik .xlsx" },
+    { id: "access", name: "MS Access", icon: "🗄️", desc: "Baza danych .mdb" },
+    { id: "csv", name: "Plik CSV", icon: "📄", desc: "Wgraj ręcznie" },
+    { id: "airtable", name: "Airtable", icon: "🧩", desc: "Tabele" },
+    { id: "notion", name: "Notion", icon: "📝", desc: "Databases" },
+  ];
+
+  const startImport = (s) => {
+    setSource(s);
+    setStage("loading");
+    setTimeout(() => setStage("ai"), 1100);
+    setTimeout(() => {
+      setStage("done");
+      onImport(MOCK_CONTACTS, s.name);
+    }, 2600);
+  };
+
+  if (stage === "done") {
+    return (
+      <div className="p-4 overflow-y-auto h-full">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-4">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-2xl">✓</span>
+            <span className="font-bold text-emerald-900">Import zakończony</span>
+          </div>
+          <p className="text-sm text-emerald-800">Wczytano {MOCK_CONTACTS.length} kontaktów{source ? ` z: ${source.name}` : ""}. AI przypisała kategorie i tagi.</p>
+        </div>
+        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-3">
+          <h3 className="font-bold mb-3">Podsumowanie kategoryzacji AI</h3>
+          {Object.entries(
+            MOCK_CONTACTS.reduce((acc, c) => { acc[c.category] = (acc[c.category] || 0) + 1; return acc; }, {})
+          ).map(([cat, count]) => (
+            <div key={cat} className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full" style={{ background: CATEGORY_COLORS[cat] }}></div>
+                <span className="capitalize">{cat}</span>
+              </div>
+              <span className="text-slate-500 font-mono">{count}</span>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => { setStage("idle"); setSource(null); }} className="w-full bg-slate-100 text-slate-700 font-medium py-3 rounded-xl">
+          Podepnij kolejne źródło
+        </button>
+        <p className="text-xs text-slate-500 mt-4 text-center">Przy następnym imporcie AI wykryje różnicę i zaproponuje tylko nowe rekordy.</p>
+      </div>
+    );
+  }
+
+  if (stage === "loading" || stage === "ai") {
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-6">
+        <div className="relative w-20 h-20 mb-6">
+          <div className="absolute inset-0 rounded-full border-4 border-sky-200"></div>
+          <div className="absolute inset-0 rounded-full border-4 border-sky-500 border-t-transparent animate-spin"></div>
+        </div>
+        <p className="font-bold text-lg mb-1">
+          {stage === "loading" ? `Łączenie z: ${source?.name}` : "AI analizuje dane…"}
+        </p>
+        <p className="text-slate-500 text-sm text-center max-w-xs">
+          {stage === "loading" ? "Odczyt bez zapisu. Źródło pozostaje nienaruszone." : "Dopasowuję istniejące kategorie. Minimalizuję tworzenie nowych."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 overflow-y-auto h-full">
+      <h2 className="text-xl font-bold mb-1">Import kontaktów</h2>
+      <p className="text-sm text-slate-500 mb-4">Wybierz źródło. Aplikacja tylko odczytuje — RODO-compliant warstwa trwała po stronie Promienia.</p>
+      <div className="grid grid-cols-2 gap-3">
+        {sources.map(s => (
+          <button key={s.id} onClick={() => startImport(s)} className="bg-white border border-slate-200 rounded-2xl p-4 text-left hover:border-sky-400 hover:shadow-md transition">
+            <div className="text-3xl mb-2">{s.icon}</div>
+            <div className="font-semibold text-sm">{s.name}</div>
+            <div className="text-xs text-slate-500 mt-0.5">{s.desc}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// =============== MAP VIEW ===============
+const MapView = ({ contacts, filters, setFilters, filtered, onSaveSegment }) => {
+  const mapRef = useRef(null);
+  const mapInstance = useRef(null);
+  const markersLayer = useRef(null);
+  const circleRef = useRef(null);
+  const centerMarkerRef = useRef(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [segmentName, setSegmentName] = useState("");
+
+  useEffect(() => {
+    if (mapInstance.current) return;
+    const map = L.map(mapRef.current, { zoomControl: false }).setView([51.1079, 17.0385], 12);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OSM',
+      maxZoom: 19,
+    }).addTo(map);
+    markersLayer.current = L.layerGroup().addTo(map);
+    map.on('click', (e) => {
+      setFilters(f => ({ ...f, center: { lat: e.latlng.lat, lng: e.latlng.lng } }));
+    });
+    mapInstance.current = map;
+    setTimeout(() => map.invalidateSize(), 100);
+  }, []);
+
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map || !markersLayer.current) return;
+    markersLayer.current.clearLayers();
+    const filteredIds = new Set(filtered.map(c => c.id));
+    contacts.forEach(c => {
+      const inFilter = filteredIds.has(c.id);
+      const color = CATEGORY_COLORS[c.category];
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="width:16px;height:16px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);opacity:${inFilter ? 1 : 0.15}"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+      const m = L.marker([c.lat, c.lng], { icon });
+      m.bindPopup(`<div style="min-width:180px"><b>${c.name}</b><br><span class="category-pill cat-${c.category}" style="background:${color}33;color:${color}">${c.category}</span><br><small>${c.address}</small><br><small>${c.tags.join(", ")}</small></div>`);
+      markersLayer.current.addLayer(m);
+    });
+
+    if (circleRef.current) { map.removeLayer(circleRef.current); circleRef.current = null; }
+    if (centerMarkerRef.current) { map.removeLayer(centerMarkerRef.current); centerMarkerRef.current = null; }
+    if (filters.center) {
+      circleRef.current = L.circle([filters.center.lat, filters.center.lng], {
+        radius: filters.radiusKm * 1000,
+        color: '#0284c7',
+        fillColor: '#38bdf8',
+        fillOpacity: 0.12,
+        weight: 2,
+      }).addTo(map);
+      centerMarkerRef.current = L.marker([filters.center.lat, filters.center.lng], {
+        icon: L.divIcon({ className: '', html: '<div style="width:14px;height:14px;background:#0284c7;border:3px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>', iconSize: [14,14], iconAnchor: [7,7] })
+      }).addTo(map);
+    }
+  }, [contacts, filtered, filters.center, filters.radiusKm]);
+
+  const toggleCategory = (cat) => setFilters(f => ({
+    ...f,
+    categories: f.categories.includes(cat) ? f.categories.filter(c => c !== cat) : [...f.categories, cat]
+  }));
+  const toggleTag = (tag) => setFilters(f => ({
+    ...f,
+    tags: f.tags.includes(tag) ? f.tags.filter(t => t !== tag) : [...f.tags, tag]
+  }));
+  const toggleSub = (sub) => setFilters(f => ({
+    ...f,
+    subcategories: f.subcategories.includes(sub) ? f.subcategories.filter(s => s !== sub) : [...f.subcategories, sub]
+  }));
+
+  const resetFilters = () => setFilters({ categories: [], subcategories: [], tags: [], center: null, radiusKm: 5, onlyConsent: false });
+
+  return (
+    <div className="h-full relative">
+      <div ref={mapRef} className="absolute inset-0"></div>
+
+      {/* Top bar */}
+      <div className="absolute top-3 left-3 right-16 z-[1000] flex gap-2">
+        <button onClick={() => setPanelOpen(!panelOpen)} className="flex-1 bg-white shadow-lg rounded-xl px-3 py-2 flex items-center justify-between text-sm font-semibold">
+          <span>🎯 Filtry ({filtered.length}/{contacts.length})</span>
+          <span>{panelOpen ? "▼" : "▲"}</span>
+        </button>
+      </div>
+
+      {/* Filter panel */}
+      {panelOpen && (
+        <div className="absolute top-14 left-3 right-3 z-[1000] bg-white rounded-2xl shadow-2xl p-3 max-h-[60vh] overflow-y-auto no-scrollbar">
+          <div className="mb-3">
+            <div className="text-xs font-bold text-slate-500 uppercase mb-1.5">Kategorie</div>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.keys(CATEGORY_COLORS).map(cat => (
+                <button key={cat} onClick={() => toggleCategory(cat)}
+                  className={`text-xs px-2.5 py-1 rounded-full border-2 font-medium capitalize transition ${filters.categories.includes(cat) ? "text-white" : "bg-white text-slate-700"}`}
+                  style={{
+                    borderColor: CATEGORY_COLORS[cat],
+                    background: filters.categories.includes(cat) ? CATEGORY_COLORS[cat] : "white"
+                  }}>
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filters.categories.length > 0 && (
+            <div className="mb-3">
+              <div className="text-xs font-bold text-slate-500 uppercase mb-1.5">Podkategorie</div>
+              <div className="flex flex-wrap gap-1.5">
+                {filters.categories.flatMap(c => ALL_SUBCATEGORIES[c]).map(sub => (
+                  <button key={sub} onClick={() => toggleSub(sub)} className={`text-xs px-2.5 py-1 rounded-full border transition ${filters.subcategories.includes(sub) ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 border-slate-200"}`}>
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mb-3">
+            <div className="text-xs font-bold text-slate-500 uppercase mb-1.5">Tagi ({TAG_POOL.length})</div>
+            <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+              {TAG_POOL.map(tag => (
+                <button key={tag} onClick={() => toggleTag(tag)} className={`text-[11px] px-2 py-0.5 rounded-full border transition ${filters.tags.includes(tag) ? "bg-sky-500 text-white border-sky-500" : "bg-white border-slate-200 text-slate-600"}`}>
+                  {tag}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-3">
+            <div className="text-xs font-bold text-slate-500 uppercase mb-1.5 flex justify-between">
+              <span>Promień {filters.center ? `(${filters.radiusKm} km)` : "— kliknij mapę"}</span>
+              {filters.center && <button onClick={() => setFilters(f => ({ ...f, center: null }))} className="text-rose-500 normal-case">usuń</button>}
+            </div>
+            <input type="range" min="0.5" max="30" step="0.5" value={filters.radiusKm}
+              onChange={e => setFilters(f => ({ ...f, radiusKm: parseFloat(e.target.value) }))}
+              disabled={!filters.center}
+              className="w-full accent-sky-500" />
+          </div>
+
+          <label className="flex items-center gap-2 text-sm mb-3">
+            <input type="checkbox" checked={filters.onlyConsent} onChange={e => setFilters(f => ({ ...f, onlyConsent: e.target.checked }))} className="w-4 h-4 accent-sky-500" />
+            Tylko ze zgodą na maile
+          </label>
+
+          <div className="flex gap-2">
+            <button onClick={resetFilters} className="flex-1 bg-slate-100 text-slate-700 text-sm font-medium py-2 rounded-lg">Reset</button>
+            <button onClick={() => {
+              const name = prompt("Nazwa segmentu:", `Segment (${filtered.length})`);
+              if (name) onSaveSegment(name, { ...filters });
+            }} className="flex-1 bg-sky-500 text-white text-sm font-semibold py-2 rounded-lg">
+              💾 Zapisz segment
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Results bar */}
+      <div className="absolute bottom-3 left-3 right-3 z-[1000] bg-white/95 backdrop-blur rounded-2xl shadow-lg p-3 flex items-center gap-3">
+        <div className="flex-1">
+          <div className="text-2xl font-bold">{filtered.length}</div>
+          <div className="text-xs text-slate-500 -mt-1">pasujących kontaktów</div>
+        </div>
+        <button onClick={() => downloadCSV(filtered, "promien-segment")} className="bg-slate-900 text-white text-sm font-semibold px-4 py-2.5 rounded-xl">
+          ⬇ CSV
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// =============== SEGMENTS VIEW ===============
+const SegmentsView = ({ segments, contacts, onDelete, onUseInCampaign, matchFn }) => {
+  if (segments.length === 0) {
+    return (
+      <div className="p-6 h-full flex flex-col items-center justify-center text-center">
+        <div className="text-5xl mb-3">🎯</div>
+        <h3 className="font-bold text-lg">Brak zapisanych segmentów</h3>
+        <p className="text-slate-500 text-sm mt-1 max-w-xs">Przejdź do zakładki Mapa, ustaw filtry i kliknij "Zapisz segment".</p>
+      </div>
+    );
+  }
+  return (
+    <div className="p-4 overflow-y-auto h-full">
+      <h2 className="text-xl font-bold mb-3">Segmenty ({segments.length})</h2>
+      <div className="space-y-3">
+        {segments.map(s => {
+          const matched = matchFn(contacts, s.filters);
+          return (
+            <div key={s.id} className="bg-white border border-slate-200 rounded-2xl p-4">
+              <div className="flex justify-between items-start mb-2">
+                <h3 className="font-bold">{s.name}</h3>
+                <button onClick={() => onDelete(s.id)} className="text-rose-500 text-sm">Usuń</button>
+              </div>
+              <div className="text-xs text-slate-500 mb-2">{matched.length} kontaktów · utworzono {s.createdAt}</div>
+              <div className="flex flex-wrap gap-1 mb-3">
+                {s.filters.categories.map(c => <span key={c} className={`category-pill cat-${c}`}>{c}</span>)}
+                {s.filters.tags.map(t => <span key={t} className="category-pill bg-sky-100 text-sky-700">#{t}</span>)}
+                {s.filters.center && <span className="category-pill bg-slate-100 text-slate-700">📍 {s.filters.radiusKm}km</span>}
+                {s.filters.onlyConsent && <span className="category-pill bg-emerald-100 text-emerald-700">✓ zgoda</span>}
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => downloadCSV(matched, s.name)} className="flex-1 bg-slate-100 text-slate-700 text-sm font-medium py-2 rounded-lg">⬇ CSV</button>
+                <button onClick={() => onUseInCampaign(s)} className="flex-1 bg-sky-500 text-white text-sm font-semibold py-2 rounded-lg">✉ Kampania</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// =============== CAMPAIGN VIEW ===============
+const CampaignView = ({ segments, contacts, matchFn, addLog, preselectSegment }) => {
+  const [selected, setSelected] = useState(preselectSegment?.id || "");
+  const [brief, setBrief] = useState("Zapraszamy do udziału w wiosennej zbiórce na rzecz dzieci z chorobami rzadkimi. Zbieramy środki na specjalistyczną rehabilitację.");
+  const [generating, setGenerating] = useState(false);
+  const [drafts, setDrafts] = useState([]);
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => { if (preselectSegment) setSelected(preselectSegment.id); }, [preselectSegment]);
+
+  const segment = segments.find(s => s.id === selected);
+  const recipients = segment ? matchFn(contacts, segment.filters).filter(c => c.consent) : [];
+
+  const fallbackDraft = (c) => {
+    const hook = c.category === "darczyńcy" 
+      ? `dziękujemy za dotychczasowe wsparcie (${c.donationTotal} zł)`
+      : c.category === "wolontariusze"
+        ? `Twoje zaangażowanie (${c.tags.filter(t => ["medyczne","prawnik","IT","edukacja"].some(k => t.includes(k))).join(", ") || "wolontariat"}) wiele dla nas znaczy`
+        : c.category === "partnerzy"
+          ? `jako ${c.subcategory[0]} jesteście dla nas kluczowym partnerem`
+          : `piszemy w sprawie wsparcia, które możemy zaoferować`;
+    return {
+      subject: `${c.name.split(" ")[0]}, ${segment.name.toLowerCase()}`,
+      body: `Dzień dobry ${c.name},\n\n${hook}. ${brief}\n\nLiczymy na Państwa odpowiedź.\n\nZ wyrazami szacunku,\nFundacja Demo`
+    };
+  };
+
+  const generate = async () => {
+    if (!segment || recipients.length === 0) return;
+    setGenerating(true);
+    setSent(false);
+    setDrafts([]);
+    const sample = recipients.slice(0, 3);
+    try {
+      const prompt = `Jesteś copywriterem NGO. Dla każdego z poniższych kontaktów napisz SPERSONALIZOWANY email po polsku nawiązujący do ich profilu. Wykorzystaj kategorię, tagi i historię. Brief kampanii: "${brief}"
+
+Kontakty:
+${sample.map((c,i) => `${i+1}. ${c.name} | kategoria: ${c.category} | podkategorie: ${c.subcategory.join(", ")} | tagi: ${c.tags.join(", ")} | wpłaty: ${c.donationTotal} zł | notatki: ${c.notes || "—"}`).join("\n")}
+
+Zwróć WYŁĄCZNIE poprawny JSON bez żadnego tekstu przed ani po, bez markdown. Format:
+{"emails":[{"to":"imię nazwisko","subject":"temat","body":"treść z \\n jako nowe linie, 4-6 zdań, ciepły ale profesjonalny ton"}]}`;
+
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1500,
+          messages: [{ role: "user", content: prompt }]
+        })
+      });
+      const data = await res.json();
+      const text = data.content.filter(b => b.type === "text").map(b => b.text).join("").replace(/```json|```/g, "").trim();
+      const parsed = JSON.parse(text);
+      const aiDrafts = sample.map((c, i) => ({
+        contact: c,
+        subject: parsed.emails[i]?.subject || fallbackDraft(c).subject,
+        body: parsed.emails[i]?.body || fallbackDraft(c).body,
+      }));
+      // Rest of recipients: fallback template
+      const restDrafts = recipients.slice(3).map(c => ({ contact: c, ...fallbackDraft(c) }));
+      setDrafts([...aiDrafts, ...restDrafts]);
+      addLog(`AI wygenerowała ${aiDrafts.length} spersonalizowanych maili + ${restDrafts.length} z szablonu`);
+    } catch (e) {
+      // Full fallback
+      setDrafts(recipients.map(c => ({ contact: c, ...fallbackDraft(c) })));
+      addLog(`Wygenerowano ${recipients.length} maili (tryb szablonowy)`);
+    }
+    setGenerating(false);
+  };
+
+  const send = () => {
+    setSent(true);
+    addLog(`✉ Wysłano kampanię "${segment.name}" do ${drafts.length} odbiorców`);
+  };
+
+  return (
+    <div className="p-4 overflow-y-auto h-full pb-24">
+      <h2 className="text-xl font-bold mb-3">Kampania mailingowa</h2>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-3">
+        <label className="text-xs font-bold text-slate-500 uppercase">Segment</label>
+        <select value={selected} onChange={e => { setSelected(e.target.value); setDrafts([]); setSent(false); }} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <option value="">— wybierz segment —</option>
+          {segments.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        {segment && (
+          <div className="mt-2 text-xs text-slate-500">
+            {recipients.length} odbiorców ze zgodą na maile (z {matchFn(contacts, segment.filters).length} w segmencie)
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-3">
+        <label className="text-xs font-bold text-slate-500 uppercase">Brief kampanii</label>
+        <textarea value={brief} onChange={e => setBrief(e.target.value)} rows={3} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+      </div>
+
+      <button onClick={generate} disabled={!segment || recipients.length === 0 || generating}
+        className="w-full bg-gradient-to-r from-sky-500 to-indigo-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-sky-500/30 disabled:opacity-40 disabled:shadow-none">
+        {generating ? "🤖 AI pisze spersonalizowane maile…" : "🤖 Generuj spersonalizowane maile"}
+      </button>
+
+      {drafts.length > 0 && (
+        <div className="mt-4 space-y-3">
+          <div className="text-xs font-bold text-slate-500 uppercase">Podgląd ({drafts.length})</div>
+          {drafts.slice(0, 5).map((d, i) => (
+            <div key={i} className="bg-white border border-slate-200 rounded-2xl p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs" style={{ background: CATEGORY_COLORS[d.contact.category] }}>
+                  {d.contact.name.split(" ").map(n => n[0]).slice(0,2).join("")}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold truncate">{d.contact.name}</div>
+                  <div className="text-xs text-slate-500 truncate">{d.contact.email}</div>
+                </div>
+                {i < 3 && <span className="text-[10px] bg-gradient-to-r from-sky-500 to-indigo-500 text-white px-2 py-0.5 rounded-full font-bold">AI</span>}
+              </div>
+              <div className="text-sm font-semibold mb-1">{d.subject}</div>
+              <div className="text-xs text-slate-600 whitespace-pre-wrap">{d.body}</div>
+            </div>
+          ))}
+          {drafts.length > 5 && <div className="text-center text-xs text-slate-500">… i {drafts.length - 5} więcej</div>}
+
+          {!sent ? (
+            <button onClick={send} className="w-full bg-emerald-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-500/30">
+              ✉ Wyślij {drafts.length} maili
+            </button>
+          ) : (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center">
+              <div className="text-2xl mb-1">✓</div>
+              <div className="font-bold text-emerald-900">Kampania wysłana</div>
+              <div className="text-xs text-emerald-700 mt-0.5">{drafts.length} spersonalizowanych maili</div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =============== LOG VIEW ===============
+const LogView = ({ log }) => (
+  <div className="p-4 overflow-y-auto h-full">
+    <h2 className="text-xl font-bold mb-3">Log zmian</h2>
+    {log.length === 0 ? (
+      <p className="text-slate-500 text-sm">Brak zdarzeń.</p>
+    ) : (
+      <div className="space-y-2">
+        {log.map((e, i) => (
+          <div key={i} className="bg-white border border-slate-200 rounded-xl p-3">
+            <div className="text-xs text-slate-500">{e.ts}</div>
+            <div className="text-sm">{e.msg}</div>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+);
+
+// =============== APP ===============
+const App = () => {
+  const [screen, setScreen] = useState("login");
+  const [tab, setTab] = useState("import");
+  const [org, setOrg] = useState(null);
+  const [contacts, setContacts] = useState([]);
+  const [imported, setImported] = useState(false);
+  const [filters, setFilters] = useState({
+    categories: [], subcategories: [], tags: [], center: null, radiusKm: 5, onlyConsent: false
+  });
+  const [segments, setSegments] = useState([]);
+  const [log, setLog] = useState([]);
+  const [preselectSegment, setPreselectSegment] = useState(null);
+
+  const addLog = useCallback((msg) => {
+    setLog(l => [{ ts: new Date().toLocaleString("pl-PL"), msg }, ...l]);
+  }, []);
+
+  const matchFn = (cs, f) => cs.filter(c => {
+    if (f.categories.length && !f.categories.includes(c.category)) return false;
+    if (f.subcategories.length && !c.subcategory.some(s => f.subcategories.includes(s))) return false;
+    if (f.tags.length && !f.tags.some(t => c.tags.includes(t))) return false;
+    if (f.onlyConsent && !c.consent) return false;
+    if (f.center && haversine(f.center, { lat: c.lat, lng: c.lng }) > f.radiusKm) return false;
+    return true;
+  });
+
+  const filtered = useMemo(() => matchFn(contacts, filters), [contacts, filters]);
+
+  const handleImport = (data, sourceName) => {
+    setContacts(data);
+    setImported(true);
+    addLog(`📥 Import z: ${sourceName} — ${data.length} kontaktów, AI skategoryzowała`);
+    setTimeout(() => setTab("map"), 400);
+  };
+
+  const handleSaveSegment = (name, f) => {
+    const seg = { id: Date.now().toString(), name, filters: f, createdAt: new Date().toLocaleDateString("pl-PL") };
+    setSegments(s => [seg, ...s]);
+    addLog(`💾 Zapisano segment: "${name}"`);
+  };
+
+  const handleDeleteSegment = (id) => {
+    const s = segments.find(x => x.id === id);
+    setSegments(sg => sg.filter(x => x.id !== id));
+    if (s) addLog(`🗑 Usunięto segment: "${s.name}"`);
+  };
+
+  const handleUseInCampaign = (seg) => {
+    setPreselectSegment(seg);
+    setTab("campaign");
+  };
+
+  if (screen === "login") {
+    return <Login onLogin={(o) => { setOrg(o); setScreen("app"); addLog(`🔐 Zalogowano: ${o.name}`); }} />;
+  }
+
+  const tabs = [
+    { id: "import", label: "Import", icon: "📥" },
+    { id: "map", label: "Mapa", icon: "🗺", disabled: !imported },
+    { id: "segments", label: "Segmenty", icon: "🎯", disabled: !imported },
+    { id: "campaign", label: "Kampania", icon: "✉", disabled: segments.length === 0 },
+    { id: "log", label: "Log", icon: "📋" },
+  ];
+
+  return (
+    <div className="h-full flex flex-col bg-slate-50">
+      {/* Header */}
+      <header className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between shadow-md z-20">
+        <div className="flex items-center gap-2">
+          <div className="relative w-7 h-7 flex items-center justify-center">
+            <div className="absolute inset-0 rounded-full border border-sky-400"></div>
+            <div className="absolute inset-1.5 rounded-full border border-sky-400/60"></div>
+            <div className="w-1.5 h-1.5 rounded-full bg-sky-400"></div>
+          </div>
+          <div>
+            <div className="font-bold text-sm leading-tight">Promień</div>
+            <div className="text-[10px] text-slate-400 leading-tight">{org?.name}</div>
+          </div>
+        </div>
+        <button onClick={() => { setScreen("login"); setContacts([]); setImported(false); setSegments([]); setLog([]); }} className="text-xs text-slate-400">Wyloguj</button>
+      </header>
+
+      {/* Main */}
+      <main className="flex-1 relative overflow-hidden">
+        {tab === "import" && <ImportView onImport={handleImport} imported={imported} />}
+        {tab === "map" && imported && <MapView contacts={contacts} filters={filters} setFilters={setFilters} filtered={filtered} onSaveSegment={handleSaveSegment} />}
+        {tab === "segments" && <SegmentsView segments={segments} contacts={contacts} onDelete={handleDeleteSegment} onUseInCampaign={handleUseInCampaign} matchFn={matchFn} />}
+        {tab === "campaign" && <CampaignView segments={segments} contacts={contacts} matchFn={matchFn} addLog={addLog} preselectSegment={preselectSegment} />}
+        {tab === "log" && <LogView log={log} />}
+      </main>
+
+      {/* Bottom nav */}
+      <nav className="bg-white border-t border-slate-200 flex justify-around py-2 z-20">
+        {tabs.map(t => (
+          <button key={t.id} onClick={() => !t.disabled && setTab(t.id)} disabled={t.disabled}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg transition ${
+              tab === t.id ? "text-sky-600" : t.disabled ? "text-slate-300" : "text-slate-500"
+            }`}>
+            <span className="text-xl">{t.icon}</span>
+            <span className="text-[10px] font-semibold">{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+
+// PWA — try to register SW (will likely no-op in sandboxed iframe; works on real deploy)
+if ('serviceWorker' in navigator) {
+  try {
+    const swCode = `self.addEventListener('install', e => self.skipWaiting()); self.addEventListener('activate', e => self.clients.claim()); self.addEventListener('fetch', () => {});`;
+    const swUrl = URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }));
+    navigator.serviceWorker.register(swUrl).catch(() => {});
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
